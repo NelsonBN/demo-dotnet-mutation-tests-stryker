@@ -1,5 +1,7 @@
 # Demo .NET Mutation Tests with Stryker
 
+🇬🇧 English | [🇵🇹 Português](README.pt.md)
+
 ## Goal and requirements
 
 **Goal:** show how to run [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) mutation tests in CI/CD: only the differences on each PR (fast), the full solution every week (complete).
@@ -10,7 +12,7 @@
 | 2 | Weekly: full mutation run | ✅ Weekly workflow |
 | 3 | Support solutions with multiple projects | ✅ `.slnx` with 4 source + 3 test projects |
 | 4 | Mutation report with the results | ✅ HTML/JSON reports + SonarCloud |
-| 5 | Document the changes made: all variations tried and the pitfalls found | ✅ see [Decision](#decision-mutate-instead-of-since), [Why --since did not work](#why---since-did-not-work) and [Other Stryker.NET gotchas](#other-strykernet-gotchas) |
+| 5 | Document the changes made: all variations tried and the pitfalls found | ✅ see [Decision](#decision---mutate-instead-of---since), [Why --since did not work](#why---since-did-not-work) and [Other Stryker.NET gotchas](#other-strykernet-gotchas) and [xUnit v3 + MTP](#xunit-v3--mtp-with-stryker-step-by-step-results) |
 
 Demo of mutation testing with [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) on a multi-project .NET 10 solution, with two GitHub Actions workflows:
 
@@ -32,7 +34,7 @@ This README also documents **why the PR workflow does not use Stryker's built-in
 | Api | `src/Demo.Api` | `tests/Demo.Api.Tests` (integration tests: `WebApplicationFactory` + Testcontainers MySQL) |
 
 - The solution file is [demo-dotnet-mutation-tests-stryker.slnx](demo-dotnet-mutation-tests-stryker.slnx) and the SDK is pinned in [global.json](global.json).
-- The tests use **xUnit v2 + VSTest** (see [Other Stryker.NET gotchas](#other-strykernet-gotchas) for why).
+- The tests use **xUnit v2 + VSTest**. xUnit v3 on Microsoft Testing Platform (MTP) also works with Stryker, but with conditions, see [xUnit v3 + MTP with Stryker](#xunit-v3--mtp-with-stryker-step-by-step-results).
 - `Demo.Api.Tests` starts a MySQL container through Testcontainers, so **Docker must be running**, locally and in CI (`ubuntu-latest` runners have Docker).
 - Stryker is a local .NET tool pinned in [.config/dotnet-tools.json](.config/dotnet-tools.json).
 
@@ -334,19 +336,181 @@ So the scanner in `./.sonar/scanner` is harmless and the workflows were left as 
 
 ## Other Stryker.NET gotchas
 
-Found while setting up this repository with Stryker.NET 5.0.0.
+Found while setting up this repository with Stryker.NET 5.0.0. The xUnit v3 / MTP items were re-validated with 5.1.0, the version pinned now.
 
-1. **Test runner and xUnit version.** The working setup here is xUnit v2 (`xunit` 2.9.3, `xunit.runner.visualstudio` 2.8.2, `Microsoft.NET.Test.Sdk`) with Stryker's default VSTest runner and `--solution`.
-   - **xUnit v3** (`xunit.v3`) runs on Microsoft Testing Platform (MTP). With the default VSTest runner Stryker reports "is using Microsoft.Testing.Platform which is not yet supported" and finds 0 tests. It needs [`--test-runner mtp`](https://stryker-mutator.io/docs/stryker-net/configuration/#test-runner-string), which is still in preview.
-   - MTP combined with `--solution` **hung indefinitely** during the per-test coverage capture. Per-project runs (`-tp <Tests.csproj> -p <Project.csproj> --test-runner mtp`) worked.
-   - MTP per-test coverage was **flaky** ("Test run timed out while capturing per-test coverage", "Timed out waiting for coverage relay ack"). The fix was `"coverage-analysis": "all"` in `stryker-config.json`. [`coverage-analysis`](https://stryker-mutator.io/docs/stryker-net/configuration/#coverage-analysis-string) has **no CLI flag**, only the config file.
-   - **`xunit.v3.mtp-off`** (xUnit v3 forced onto VSTest) with the VSTest runner gave a **0% mutation score**: every mutant "survived", with no error at all. Always check that the score is plausible after changing test packages.
+1. **Test runner and xUnit version.** The working setup here is xUnit v2 (`xunit` 2.9.3, `Microsoft.NET.Test.Sdk`) with Stryker's default VSTest runner and `--solution`. xUnit v3 needs the MTP runner (`test-runner: mtp`, a preview feature) and a few extra steps. Everything that was tried, with the root cause of each failure, is in [xUnit v3 + MTP with Stryker](#xunit-v3--mtp-with-stryker-step-by-step-results). Short version:
+   - With the default VSTest runner, xUnit v3 finds **0 tests** (or, with `xunit.v3.mtp-off`, a silent **0% score**).
+   - With `test-runner: mtp` it works, but `--solution` is only usable with `"coverage-analysis": "all"` (config file only, no CLI flag). With the default `perTest` it times out and stalls.
 2. **`--solution` must run from the folder that contains the solution file.** From another folder it fails with "No .csproj or .fsproj file found".
 3. **`-o` is `--open-report`.** The output folder is `-O` / `--output` (capital O).
 4. **Benign warnings.** These don't affect the results:
    - "Project X simulated build failed. Trying again with a nuget restore." and "Analysis of project X succeeded but simulated build failed; Stryker may fail later." come from Buildalyzer's dry-run build; the real build afterwards succeeds.
    - "Failed to load analyzer 'Microsoft.CodeAnalysis.Razor.Compiler'" with newer SDKs is harmless for projects without Razor.
 5. **Moving tests from xUnit v3 to v2.** Replace `TestContext.Current.CancellationToken` with `CancellationToken.None`. `IAsyncLifetime` methods return `Task` instead of `ValueTask`, so a `WebApplicationFactory` fixture needs an explicit `Task IAsyncLifetime.DisposeAsync()`, because `WebApplicationFactory` already has `ValueTask DisposeAsync()`.
+
+
+## xUnit v3 + MTP with Stryker: step-by-step results
+
+Question: *why can't Stryker use Microsoft Testing Platform (MTP) with xUnit v3?* Answer: **it can**, since Stryker.NET 4.13, as a **preview** feature. What fails is every wrong combination around it. Each step below was run on this repository (Stryker.NET **5.1.0**, `xunit.v3` **4.0.3**, .NET SDK 10.0.404, Windows, Docker running) and validated before the next one. The repository itself was reverted to xUnit v2 + VSTest afterwards.
+
+### The setting name
+
+The Stryker option is **`test-runner`** with the value **`mtp`** (CLI `--test-runner mtp`, default `vstest`). `"runner": "Microsoft.Testing.Platform"` is not a Stryker option. In `stryker-config.json` it is **rejected**:
+
+```text
+The allowed keys for the "stryker-config" object are { ..., "test-runner", ... } but "runner" was found in the config file
+```
+
+`"runner": "Microsoft.Testing.Platform"` does exist, but in **`global.json`** (step 2), and it configures `dotnet test`, not Stryker. It is easy to mix the two up.
+
+### Steps
+
+| # | What was tried | Result | Cause |
+|---|---|---|---|
+| 1 | Baseline: xUnit v2 + VSTest, `--solution`, mutate `Domain` | 83.33%, 3m48s, 9 tests | Reference. Time is dominated by the initial test run of every test project (including Testcontainers). |
+| 2 | `Demo.Domain.Tests` moved to `xunit.v3`, then `dotnet test` | **Error**: `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later` | On the .NET 10 SDK `dotnet test` must be opted in to MTP mode: `"test": { "runner": "Microsoft.Testing.Platform" }` in [global.json](global.json), and the command changes to `dotnet test --project <csproj>` (the `<csproj>` positional argument no longer works). With it, 9/9 tests pass. |
+| 3 | Same project, Stryker with the default VSTest runner | **61.11%** and `No test detected for project ...Domain.Tests.csproj. No cause identified.` | Stryker's VSTest runner finds no tests in the xUnit v3 project (probably because it is an MTP executable; Stryker itself says "No cause identified"). The score is not 0% most likely because the other test projects, still on xUnit v2, kill the mutants they cover (not verified). Never trust a score without checking `Number of tests found`. |
+| 4 | `--test-runner mtp`, per project (`-p Domain.csproj`) | **83.33%** in 15s, 9 tests found | Works and matches the baseline. Only warning: `The Microsoft Test Platform testrunner is currently in preview`. |
+| 5 | Config file `{"test-runner": "mtp"}` | 83.33%, same as step 4 | Equivalent to the CLI flag. |
+| 6 | Config file with `"runner": "Microsoft.Testing.Platform"` | Stryker refuses to start (message above) | Wrong key, see [The setting name](#the-setting-name). |
+| 7 | `Demo.Application.Tests` to `xunit.v3`, MTP, per project | **70.83%** in 13s, 15 tests found | Equals the VSTest baseline. No code changes needed. |
+| 8 | `Demo.Api.Tests` to `xunit.v3` (Testcontainers), MTP, per project, default `coverage-analysis` (`perTest`) | 91.18% in 4m17s, but 8x `Test run timed out while capturing per-test coverage ... marking as Dubious` | Per-test coverage under MTP is only partially implemented. The timeouts are logged as `marking as Dubious`. Slower and flaky, but the score is still computed. |
+| 9 | Same, `"coverage-analysis": "all"` in `stryker-config.json` | **91.18%** in 3m02s, no timeouts | Only the "is this mutant covered by any test" part of coverage is used. `coverage-analysis` has no CLI flag. |
+| 10 | All 3 test projects on `xunit.v3`, `--solution`, MTP, default `perTest` | Not finished after **9 minutes** (killed) | 37 tests across 3 assemblies are captured by 6 parallel runners, `Test run timed out while capturing per-test coverage` repeats and the run stalls in the coverage phase. This is the "hang" described in the previous version of this README: a stall caused by timeouts, not a deadlock. |
+| 11 | Same, `"coverage-analysis": "all"` | **Finished**: 82.56%, 8m28s | `--solution` + MTP works with `all`. |
+| 12 | `xunit.v3.mtp-off` (xUnit v3 on VSTest) + `--test-runner vstest` | 9 tests found, **0.00%**: 24 mutants survived, **no error** | VSTest runs the tests, but they never see the mutated code. Still a silent failure: always check that the score is plausible. |
+
+### Does MTP change the results?
+
+Step 11, per project, against the xUnit v2 + VSTest report of the full solution:
+
+| Project | xUnit v2 + VSTest | xUnit v3 + MTP (`all`) |
+|---|---|---|
+| Domain | 83.33% | 83.33% |
+| Application | 70.83% | 70.83% |
+| Infrastructure | 80.00% | 80.00% |
+| Api | **52.94%** | **91.18%** |
+
+`Demo.Api` is the only difference: 13 mutants that survive with VSTest (statement removals and string mutations in `ProductsEndpoints.cs`, e.g. line 17) are killed with MTP. Re-running VSTest with `"coverage-analysis": "all"` and `--mutate **/src/Demo.Api/**/*.cs` still gave 52.94%, so it is not the coverage mode. These endpoints are called by the integration tests, so 91.18% looks like the realistic value. The root cause on the VSTest side was **not investigated**. Treat the Api score as unreliable with VSTest in this setup until it is.
+
+### Conclusions
+
+- **MTP + xUnit v3 is possible** with Stryker 5.1.0, but it is a preview runner. You need all of these:
+  1. `xunit.v3` in the test projects (instead of `xunit` + `xunit.runner.visualstudio`);
+  2. `"test": { "runner": "Microsoft.Testing.Platform" }` in `global.json` and `dotnet test --project ...`, if the .NET 10 SDK is used to run the tests;
+  3. `"test-runner": "mtp"` in `stryker-config.json`;
+  4. `"coverage-analysis": "all"` in `stryker-config.json`, mandatory for `--solution` and for projects with slow tests such as Testcontainers.
+- **Remaining limitations** (from the [documentation](https://stryker-mutator.io/blog/stryker-net-mtp-runner/) and confirmed above): no per-test mutant selection (every covered mutant runs all tests), `disable-mix-mutants` is ignored, `test-case-filter` for xUnit v3 only supports `FullyQualifiedName`, `Name`, `DisplayName` and `ClassName`.
+- **Not done in this repository**: the CI workflows still call `dotnet test <slnx> --logger trx` and `dotnet-coverage collect`, which are tied to VSTest. Moving to MTP means changing the `global.json`, the test command and the coverage and test result reports for SonarCloud as well. That is why the repository stays on xUnit v2 + VSTest.
+- **Moving the tests to xUnit v3** only needed one code change here: `IntegrationTestsFactory` has to implement `ValueTask InitializeAsync()` and `ValueTask IAsyncDisposable.DisposeAsync()` (calling `base.DisposeAsync()` after stopping the container). `CancellationToken.None` calls need no change.
+
+Commands used to try it again (from the repository root, after converting the test projects):
+
+```bash
+# 1. step 4: one project
+cd tests/Demo.Domain.Tests
+dotnet stryker -p Domain.csproj --test-runner mtp
+
+# 2. steps 9 and 11: stryker-config.json at the repository root
+#    { "stryker-config": { "test-runner": "mtp", "coverage-analysis": "all", "solution": "demo-dotnet-mutation-tests-stryker.slnx" } }
+dotnet stryker --reporter json --reporter cleartext -O StrykerOutput/
+```
+
+
+## Setups
+
+How to set up Stryker.NET in any .NET solution, with or without Microsoft Testing Platform (MTP). Pick the one that matches the test framework you use. Both setups were validated in this repository, except where a step says otherwise.
+
+| | [Without MTP](#without-mtp-xunit-v2--vstest) | [With MTP](#with-mtp-xunit-v3--microsoft-testing-platform) |
+|---|---|---|
+| Test packages | `xunit` v2 + `xunit.runner.visualstudio` | `xunit.v3` |
+| Stryker runner | `vstest` (default) | `mtp` (preview) |
+| Config file needed | no | yes (`coverage-analysis` has no CLI flag) |
+| `global.json` change | no | yes, on the .NET 10 SDK |
+| Maturity | stable | preview, results must be verified |
+
+### Without MTP (xUnit v2 + VSTest)
+
+1. **Test projects.** Reference `xunit` (2.x), `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`.
+2. **Install Stryker as a local tool**, in the repository root:
+
+   ```bash
+   dotnet new tool-manifest
+   dotnet tool install dotnet-stryker
+   ```
+
+   On every other machine and in CI: `dotnet tool restore`.
+3. **Run it** from the folder that contains the solution file:
+
+   ```bash
+   dotnet stryker --solution <Solution>.slnx
+   ```
+
+   For a single project, without `--solution`, from the test project folder: `dotnet stryker -p <Project>.csproj`. `-tp/--test-projects` cannot be combined with `--solution`.
+4. **Limit what is mutated** (optional), one `--mutate` per glob: `--mutate "**/src/MyProject/**/*.cs"`.
+5. **Reports** (optional): `--reporter json --reporter html --reporter cleartext -O <output-folder>/` (capital `O`).
+6. **No config file is required.** Stryker's defaults (`vstest`, `perTest` coverage) are what this setup uses.
+7. **Validate:**
+   - the log shows `Number of tests found: N` with `N > 0` for every source project that has tests;
+   - the mutation score is plausible (a score of exactly 0% with no error means the tests don't see the mutated code).
+
+### With MTP (xUnit v3 + Microsoft Testing Platform)
+
+1. **Test projects.** Replace `xunit` and `xunit.runner.visualstudio` with `xunit.v3`:
+
+   ```bash
+   dotnet package remove xunit --project <Tests>.csproj
+   dotnet package remove xunit.runner.visualstudio --project <Tests>.csproj
+   dotnet package add xunit.v3 --project <Tests>.csproj
+   ```
+
+   Do not use `xunit.v3.mtp-off`: it forces VSTest and gives a silent 0% score.
+2. **Opt in to MTP in `dotnet test`** (needed on the .NET 10 SDK and later). In `global.json`:
+
+   ```json
+   {
+     "sdk": { "version": "<your SDK version>" },
+     "test": { "runner": "Microsoft.Testing.Platform" }
+   }
+   ```
+
+   The command then becomes `dotnet test --project <Tests>.csproj`. Without this opt-in the build fails with `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform`. This setting is for `dotnet test`, not for Stryker.
+3. **Adapt the test code** (only if it uses these APIs):
+   - fixtures implementing `IAsyncLifetime`: `InitializeAsync()` and `DisposeAsync()` return `ValueTask` instead of `Task`. If the fixture inherits a type that already has `DisposeAsync()` (for example `WebApplicationFactory`), implement `ValueTask IAsyncDisposable.DisposeAsync()` explicitly and call `base.DisposeAsync()`;
+   - `TestContext.Current.CancellationToken` is available as an option for the cancellation token (this repository kept `CancellationToken.None`).
+4. **Check the tests alone first:** `dotnet test --project <Tests>.csproj` must pass before involving Stryker.
+5. **Install Stryker** as in the other setup (`dotnet tool install dotnet-stryker`, `dotnet tool restore`).
+6. **Create `stryker-config.json`** in the folder you run Stryker from:
+
+   ```json
+   {
+     "stryker-config": {
+       "test-runner": "mtp",
+       "coverage-analysis": "all"
+     }
+   }
+   ```
+
+   - The key is `test-runner`, not `runner`. Unknown keys make Stryker refuse to start and list the allowed ones.
+   - `"coverage-analysis": "all"` is what makes `--solution` and slow test projects (containers, integration tests) finish. The default `perTest` is only partially implemented under MTP and timed out or stalled.
+   - `solution`, `project`, `mutate` and the other options can go in the file or on the command line.
+7. **Run it:**
+
+   ```bash
+   # whole solution, from the folder with the solution file and the config file
+   dotnet stryker --solution <Solution>.slnx
+
+   # or a single project, from the test project folder
+   dotnet stryker -p <Project>.csproj
+   ```
+
+   The CLI flag `--test-runner mtp` is equivalent to the config key.
+8. **Validate:**
+   - the log shows `The Microsoft Test Platform testrunner is currently in preview` (expected) and `Number of tests found: N` with `N > 0`;
+   - no `Test run timed out while capturing per-test coverage` warnings;
+   - the score matches the VSTest score when the same tests exist in both setups. Differences need an explanation before being trusted.
+9. **Known limitations** (preview): no per-test mutant selection (every covered mutant runs all tests), `disable-mix-mutants` is ignored, `test-case-filter` on xUnit v3 only supports `FullyQualifiedName`, `Name`, `DisplayName` and `ClassName`.
+10. **CI** (not validated here): anything tied to VSTest has to be reviewed, such as `dotnet test <solution> --logger trx`, `dotnet-coverage collect` and the report paths consumed by SonarCloud. MTP uses its own extensions for TRX and coverage reports.
 
 
 ## Checklist: applying this to another project
@@ -377,6 +541,7 @@ Found while setting up this repository with Stryker.NET 5.0.0.
 Stryker.NET documentation:
 
 - [Configuration](https://stryker-mutator.io/docs/stryker-net/configuration/): [`mutate`](https://stryker-mutator.io/docs/stryker-net/configuration/#mutate-glob), [`since`](https://stryker-mutator.io/docs/stryker-net/configuration/#since-flag-committish), [`with-baseline`](https://stryker-mutator.io/docs/stryker-net/configuration/#with-baseline-flag-committish), [`coverage-analysis`](https://stryker-mutator.io/docs/stryker-net/configuration/#coverage-analysis-string), [`test-runner`](https://stryker-mutator.io/docs/stryker-net/configuration/#test-runner-string)
+- [Introducing the Microsoft Testing Platform runner for Stryker.NET](https://stryker-mutator.io/blog/stryker-net-mtp-runner/)
 
 Stryker.NET source code referenced above:
 
