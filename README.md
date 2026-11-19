@@ -1,7 +1,5 @@
 # Demo .NET Mutation Tests with Stryker
 
-🇬🇧 English | [🇵🇹 Português](README.pt.md)
-
 ## Goal and requirements
 
 **Goal:** show how to run [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) mutation tests in CI/CD: only the differences on each PR (fast), the full solution every week (complete).
