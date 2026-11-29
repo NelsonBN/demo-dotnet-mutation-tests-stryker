@@ -34,11 +34,14 @@ public sealed class IntegrationTestsFactory : WebApplicationFactory<Program>, IA
                 });
             });
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
         => await _container.StartAsync();
 
-    Task IAsyncLifetime.DisposeAsync()
-        => _container.StopAsync();
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        await _container.StopAsync();
+        await base.DisposeAsync();
+    }
 
 }
 
