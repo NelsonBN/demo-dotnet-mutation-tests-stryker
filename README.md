@@ -334,11 +334,11 @@ So the scanner in `./.sonar/scanner` is harmless and the workflows were left as 
 
 ## Other Stryker.NET gotchas
 
-Found while setting up this repository with Stryker.NET 5.0.0. The xUnit v3 / MTP items were re-validated with 5.1.0, the version pinned now.
+Found while setting up this repository with Stryker.NET 5.0.0. The xUnit v3 / MTP items were validated with 5.1.0 and re-run with 5.2.0, the version pinned now (see [Re-run with Stryker.NET 5.2.0](#re-run-with-strykernet-520)).
 
 1. **Test runner and xUnit version.** The working setup here is xUnit v2 (`xunit` 2.9.3, `Microsoft.NET.Test.Sdk`) with Stryker's default VSTest runner and `--solution`. xUnit v3 needs the MTP runner (`test-runner: mtp`, a preview feature) and a few extra steps. Everything that was tried, with the root cause of each failure, is in [xUnit v3 + MTP with Stryker](#xunit-v3--mtp-with-stryker-step-by-step-results). Short version:
    - With the default VSTest runner, xUnit v3 finds **0 tests** (or, with `xunit.v3.mtp-off`, a silent **0% score**).
-   - With `test-runner: mtp` it works, but `--solution` is only usable with `"coverage-analysis": "all"` (config file only, no CLI flag). With the default `perTest` it times out and stalls.
+   - With `test-runner: mtp` it works, but `--solution` is only usable with `"coverage-analysis": "all"` (config file only, no CLI flag). With the default `perTest` it times out and stalled with 5.1.0; with 5.2.0 it finishes but still logs `Dubious` timeouts.
 2. **`--solution` must run from the folder that contains the solution file.** From another folder it fails with "No .csproj or .fsproj file found".
 3. **`-o` is `--open-report`.** The output folder is `-O` / `--output` (capital O).
 4. **Benign warnings.** These don't affect the results:
@@ -391,9 +391,26 @@ Step 11, per project, against the xUnit v2 + VSTest report of the full solution:
 
 `Demo.Api` is the only difference: 13 mutants that survive with VSTest (statement removals and string mutations in `ProductsEndpoints.cs`, e.g. line 17) are killed with MTP. Re-running VSTest with `"coverage-analysis": "all"` and `--mutate **/src/Demo.Api/**/*.cs` still gave 52.94%, so it is not the coverage mode. These endpoints are called by the integration tests, so 91.18% looks like the realistic value. The root cause on the VSTest side was **not investigated**. Treat the Api score as unreliable with VSTest in this setup until it is.
 
+### Re-run with Stryker.NET 5.2.0
+
+[5.2.0](https://github.com/stryker-mutator/stryker-net/releases/tag/dotnet-stryker%405.2.0) has several `mtp` fixes: false timeouts in multithreaded runs (#3917), per-test coverage relays reset when a test host is discarded (#3916), each test's reported duration used as its initial run time (#3957) and failure message and stack trace of failing tests (#3988). Steps 10 and 11 were repeated with all 3 test projects on `xunit.v3` 4.0.3, `--solution`, `--test-runner mtp` (.NET SDK 10.0.404, Windows, Docker running). `dotnet test --solution` under MTP passes 37/37.
+
+| # | What was tried | 5.1.0 | 5.2.0 |
+|---|---|---|---|
+| 10 | `--solution`, MTP, default `perTest`, CLI flags only | Not finished after 9 minutes (killed) | **Finished** in 10m46s, but still 5x `Test run timed out while capturing per-test coverage ... marking as Dubious`. Score **100.00%**: 32 killed, 54 timeout, 0 no coverage |
+| 11 | `--solution`, MTP, `"coverage-analysis": "all"` | 82.56% in 8m28s | **94.19%** in 5m18s, no capture timeouts. 32 killed, 49 timeout, 5 no coverage |
+
+What changed:
+
+- `perTest` no longer stalls, and `all` is about 3 minutes faster.
+- `perTest` still logs the `Dubious` timeouts, so the fix is partial.
+- **The scores moved and nothing in the code changed.** The same tests gave 82.56% with 5.1.0 and give 94.19% with 5.2.0, and the other mode gives 100%. Most mutants are now reported as `Timeout` (a timeout counts as detected), and the cleartext table shows 27 (`perTest`) and 32 (`all`) in the "survived" column while the score ignores them. This was **not investigated**: do not trust these scores before the per-project results are compared with the xUnit v2 + VSTest baseline.
+- `--coverage-analysis` is still **not** a CLI option (`Unrecognized option '--coverage-analysis'`), so `all` still needs a config file.
+- A run that was started while an older Stryker process from the same folder was still alive (an orphan test host, after stopping a run) failed with `Failed to start test server` for every test project. Make sure no `dotnet stryker` or test host process is left over before re-running.
+
 ### Conclusions
 
-- **MTP + xUnit v3 is possible** with Stryker 5.1.0, but it is a preview runner. You need all of these:
+- **MTP + xUnit v3 is possible** with Stryker 5.1.0 and 5.2.0, but it is a preview runner. You need all of these:
   1. `xunit.v3` in the test projects (instead of `xunit` + `xunit.runner.visualstudio`);
   2. `"test": { "runner": "Microsoft.Testing.Platform" }` in `global.json` and `dotnet test --project ...`, if the .NET 10 SDK is used to run the tests;
   3. `"test-runner": "mtp"` in `stryker-config.json`;
@@ -540,6 +557,7 @@ Stryker.NET documentation:
 
 - [Configuration](https://stryker-mutator.io/docs/stryker-net/configuration/): [`mutate`](https://stryker-mutator.io/docs/stryker-net/configuration/#mutate-glob), [`since`](https://stryker-mutator.io/docs/stryker-net/configuration/#since-flag-committish), [`with-baseline`](https://stryker-mutator.io/docs/stryker-net/configuration/#with-baseline-flag-committish), [`coverage-analysis`](https://stryker-mutator.io/docs/stryker-net/configuration/#coverage-analysis-string), [`test-runner`](https://stryker-mutator.io/docs/stryker-net/configuration/#test-runner-string)
 - [Introducing the Microsoft Testing Platform runner for Stryker.NET](https://stryker-mutator.io/blog/stryker-net-mtp-runner/)
+- [dotnet-stryker 5.2.0 release notes](https://github.com/stryker-mutator/stryker-net/releases/tag/dotnet-stryker%405.2.0): several `mtp` fixes (false timeouts in multithreaded runs, per-test coverage relays reset, test duration as initial run time, failure message and stack trace)
 
 Stryker.NET source code referenced above:
 
