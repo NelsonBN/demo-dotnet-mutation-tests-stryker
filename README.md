@@ -412,7 +412,7 @@ What changed:
 ### Conclusions
 
 - **MTP + xUnit v3 is possible** with Stryker 5.1.0 and 5.2.0, but it is a preview runner. You need all of these:
-  1. `xunit.v3` in the test projects (instead of `xunit` + `xunit.runner.visualstudio`);
+  1. `xunit.v3` in the test projects (instead of `xunit` + `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`), with `<OutputType>Exe</OutputType>` in each test project (xUnit v3 test projects must be executables, otherwise the build fails with `xUnit.net v3 test projects must be executable`) and, for `dotnet test --report-trx`, the `Microsoft.Testing.Extensions.TrxReport` package;
   2. `"test": { "runner": "Microsoft.Testing.Platform" }` in `global.json` and `dotnet test --project ...`, if the .NET 10 SDK is used to run the tests;
   3. `"test-runner": "mtp"` in `stryker-config.json`;
   4. `"coverage-analysis": "all"` in `stryker-config.json`, mandatory for `--solution` and for projects with slow tests such as Testcontainers.
