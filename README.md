@@ -431,6 +431,7 @@ Commands used to try it again (from the repository root, after converting the te
 # 1. step 4: one project
 cd tests/Demo.Domain.Tests
 dotnet stryker -p Domain.csproj --test-runner mtp
+cd ../..   # back to the repository root, where stryker-config.json is read from
 
 # 2. steps 9 and 11: stryker-config.json at the repository root
 #    { "stryker-config": { "test-runner": "mtp", "coverage-analysis": "all", "solution": "demo-dotnet-mutation-tests-stryker.slnx" } }
