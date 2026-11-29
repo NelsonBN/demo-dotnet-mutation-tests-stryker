@@ -1,0 +1,7 @@
+{
+  "stryker-config": {
+    "solution": "demo-dotnet-mutation-tests-stryker.slnx",
+    "test-runner": "mtp",
+    "coverage-analysis": "all"
+  }
+}

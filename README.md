@@ -405,6 +405,7 @@ What changed:
 - `perTest` no longer stalls, and `all` is about 3 minutes faster.
 - `perTest` still logs the `Dubious` timeouts, so the fix is partial.
 - **The scores moved and nothing in the code changed.** The same tests gave 82.56% with 5.1.0 and give 94.19% with 5.2.0, and the other mode gives 100%. Most mutants are now reported as `Timeout` (a timeout counts as detected), and the cleartext table shows 27 (`perTest`) and 32 (`all`) in the "survived" column while the score ignores them. This was **not investigated**: do not trust these scores before the per-project results are compared with the xUnit v2 + VSTest baseline.
+- With a `stryker-config.json` at the repository root (`solution`, `test-runner: mtp`, `coverage-analysis: all`) and no flags besides the reporters and `-O`, `dotnet stryker` gives the same result as step 11: **94.19%** in 5m26s. This is what `mutation-tests.bat` runs now.
 - `--coverage-analysis` is still **not** a CLI option (`Unrecognized option '--coverage-analysis'`), so `all` still needs a config file.
 - A run that was started while an older Stryker process from the same folder was still alive (an orphan test host, after stopping a run) failed with `Failed to start test server` for every test project. Make sure no `dotnet stryker` or test host process is left over before re-running.
 
