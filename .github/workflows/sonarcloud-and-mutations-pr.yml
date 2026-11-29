@@ -209,5 +209,5 @@ jobs:
           /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
           /d:sonar.pullrequest.base="${{ github.event.pull_request.base.ref }}"
         dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
-        ./.sonar/scanner/dotnet-coverage collect "dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --logger trx" -f xml -o "coverage.xml"
+        ./.sonar/scanner/dotnet-coverage collect "dotnet test --solution ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --report-trx" -f xml -o "coverage.xml"
         ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"

@@ -417,7 +417,12 @@ What changed:
   3. `"test-runner": "mtp"` in `stryker-config.json`;
   4. `"coverage-analysis": "all"` in `stryker-config.json`, mandatory for `--solution` and for projects with slow tests such as Testcontainers.
 - **Remaining limitations** (from the [documentation](https://stryker-mutator.io/blog/stryker-net-mtp-runner/) and confirmed above): no per-test mutant selection (every covered mutant runs all tests), `disable-mix-mutants` is ignored, `test-case-filter` for xUnit v3 only supports `FullyQualifiedName`, `Name`, `DisplayName` and `ClassName`.
-- **Not done in this repository**: the CI workflows still call `dotnet test <slnx> --logger trx` and `dotnet-coverage collect`, which are tied to VSTest. Moving to MTP means changing the `global.json`, the test command and the coverage and test result reports for SonarCloud as well. That is why the repository stays on xUnit v2 + VSTest.
+- **CI and SonarCloud with MTP** (tested locally with the Release build, 37/37 tests; the SonarCloud analysis itself only runs in CI because it needs the token):
+  - The old command `dotnet test <slnx> --logger trx` **fails** under MTP: `Option '--logger' uses VSTest syntax, which is not supported by Microsoft.Testing.Platform` (exit code 5).
+  - `--report-trx` also fails until each test project references the `Microsoft.Testing.Extensions.TrxReport` package (`Unknown option '--report-trx'`).
+  - With the package, `dotnet test --solution <slnx> -c Release --no-build --report-trx` writes one `.trx` per test project to `TestResults/`, so the `**/*.trx` glob in `sonar.vstest.reportsPaths` still matches. The files use the same `TestRun` / `UnitTestResult` schema as VSTest.
+  - `dotnet-coverage collect "dotnet test --solution ... --report-trx" -f xml` works unchanged: `coverage.xml` has the `Demo.Api`, `Demo.Domain`, `Demo.Application` and `Demo.Infrastructure` modules. The MTP native `--coverage` option was not tried.
+  - Both workflows were changed to that command. They have **not** run on GitHub yet, so the SonarCloud result is still unverified.
 - **Moving the tests to xUnit v3** only needed one code change here: `IntegrationTestsFactory` has to implement `ValueTask InitializeAsync()` and `ValueTask IAsyncDisposable.DisposeAsync()` (calling `base.DisposeAsync()` after stopping the container). `CancellationToken.None` calls need no change.
 
 Commands used to try it again (from the repository root, after converting the test projects):
