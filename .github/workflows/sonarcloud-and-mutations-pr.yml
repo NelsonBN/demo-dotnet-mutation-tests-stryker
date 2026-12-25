@@ -150,7 +150,7 @@ jobs:
 
     - name: "Add Stryker Report in PR Comment (Report)"
       if: steps.changes.outputs.has_changes == 'true'
-      uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
       with:
         header: stryker-report
         hide_and_recreate: true
@@ -159,7 +159,7 @@ jobs:
 
     - name: "Add Stryker Report in PR Comment (Skipped)"
       if: steps.changes.outputs.has_changes != 'true'
-      uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
       with:
         header: stryker-report
         hide_and_recreate: true
