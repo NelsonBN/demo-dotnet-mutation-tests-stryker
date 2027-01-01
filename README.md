@@ -97,7 +97,7 @@ PR workflow, main steps:
 1. Checkout with `fetch-depth: 0`, which brings the full history of all branches, including the PR base (needed for `git diff`).
 2. **Detect mutation targets** with [.github/scripts/detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh). The list, with the reason for each target, is written to the job summary and the step sets the output `has_changes`.
 3. **Run Stryker** with one `--mutate` per target, only when `has_changes == 'true'`.
-4. Convert the report for SonarCloud and publish the Stryker markdown report to the job summary.
+4. Convert the report for SonarCloud and publish the Stryker markdown report to the job summary and the PR comment, without the files that have an `N/A` score.
 5. When there is nothing to mutate, Stryker is skipped and the summary says so.
 
 ### SonarCloud integration
