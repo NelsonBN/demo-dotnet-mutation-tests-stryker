@@ -29,6 +29,7 @@ jobs:
   sonar-scanner:
     name: "Sonar Scanner and Mutation Tests"
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: read
@@ -76,41 +77,23 @@ jobs:
       with:
         global-json-file: 'global.json'
 
-    - name: "Set up JDK"
-      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-
     - name: "Restore .NET Tools"
       run: dotnet tool restore
 
+    - name: "Restore dependencies"
+      run: dotnet restore ${{ env.SOLUTION_FILE }}
+
     - name: "Create cache directory"
-      run: mkdir -p ~/sonar/cache
+      run: mkdir -p ~/.sonar/cache
 
     - name: "Cache SonarCloud packages"
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        path: ~/sonar/cache
+        path: ~/.sonar/cache
         key: ${{ runner.os }}-sonar-${{ hashFiles('**/*.csproj') }}
         restore-keys: |
           ${{ runner.os }}-sonar-
           ${{ runner.os }}-
-
-    - name: "Cache SonarCloud scanner"
-      id: cache-sonar-scanner
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      with:
-        path: ./.sonar/scanner
-        key: ${{ runner.os }}-sonar-scanner
-        restore-keys: ${{ runner.os }}-sonar-scanner
-
-    - name: "Install SonarCloud scanner"
-      if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
-      run: |
-        mkdir -p ./.sonar/scanner
-        dotnet tool update dotnet-sonarscanner --tool-path ./.sonar/scanner
-        dotnet tool update dotnet-coverage --tool-path ./.sonar/scanner
 
     - name: "Run Stryker (changed code only)"
       # Never run without targets: no --mutate means Stryker mutates the whole solution
@@ -136,7 +119,7 @@ jobs:
 
     - name: "Convert report to Sonar"
       if: steps.changes.outputs.has_changes == 'true'
-      run: jq -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot '${{ github.workspace }}' -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
     - name: "Locate mutation report"
       if: steps.changes.outputs.has_changes == 'true'
@@ -169,7 +152,7 @@ jobs:
 
     - name: "Upload Html report as artifact"
       if: steps.changes.outputs.has_changes == 'true'
-      uses: actions/upload-artifact@v7.0.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         retention-days: 7
         name: mutation-tests-report
@@ -191,23 +174,26 @@ jobs:
         if [[ -f "$MUTATION_SONAR_REPORT" ]]; then
           sonar_args+=(/d:sonar.externalIssuesReportPaths="$MUTATION_SONAR_REPORT")
         fi
-        ./.sonar/scanner/dotnet-sonarscanner begin \
+        dotnet tool run dotnet-sonarscanner begin \
           /k:"${{ env.SONAR_PROJECT_KEY }}" \
           /o:"${{ env.SONAR_ORGANIZATION }}" \
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
           /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
-          /d:sonar.vstest.reportsPaths="**/*.trx" \
+          /d:sonar.cs.vstest.reportsPaths="**/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
           /d:sonar.scanner.scanAll=false \
           /d:sonar.cs.analyzeRazorCode=false \
           /d:sonar.cs.analyzeGeneratedCode=false \
           /d:sonar.cs.file.suffixes=.cs \
+          /d:sonar.exclusions="tests/db-init.sql" \
+          /d:sonar.yaml.activate=false \
+          /d:sonar.json.activate=false \
           /d:sonar.githubactions.activate=true \
           "${sonar_args[@]}" \
           /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
           /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
           /d:sonar.pullrequest.base="${{ github.event.pull_request.base.ref }}"
         dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
-        ./.sonar/scanner/dotnet-coverage collect "dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --logger trx" -f xml -o "coverage.xml"
-        ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+        dotnet tool run dotnet-coverage collect "dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --logger trx" -f xml -o "coverage.xml"
+        dotnet tool run dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
