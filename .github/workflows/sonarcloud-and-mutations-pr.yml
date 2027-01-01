@@ -131,6 +131,12 @@ jobs:
       if: steps.changes.outputs.has_changes != 'true'
       run: echo "Mutation tests skipped - no changed source or test code." >> "$GITHUB_STEP_SUMMARY"
 
+    # The sonar.pullrequest.* properties mark this as a pull request analysis, not a branch analysis:
+    #   key    = PR number
+    #   branch = branch with the changes
+    #   base   = branch they will be merged into
+    # SonarCloud then judges only the new or changed code against the base (Quality Gate included),
+    # reports the result on the PR and keeps it apart from the analysis of main.
     - name: "Run Sonar Scanner"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Needed to get PR information, if any
