@@ -15,7 +15,7 @@ public sealed class Product
     {
         if(string.IsNullOrWhiteSpace(name))
         {
-            throw new InvalidException("Name is required");
+            throw new InvalidException("Name is required"); // temporary: verifies the SonarCloud import
         }
 
         Name = name;
