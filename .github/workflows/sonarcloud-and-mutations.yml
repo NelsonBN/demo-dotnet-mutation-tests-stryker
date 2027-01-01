@@ -99,11 +99,6 @@ jobs:
           /d:sonar.cs.opencover.reportsPaths="${{ github.workspace }}/coverage-results/*/coverage.opencover.xml" \
           /d:sonar.cs.vstest.reportsPaths="${{ github.workspace }}/coverage-results/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
-          /d:sonar.scanner.scanAll=false \
-          /d:sonar.cs.analyzeRazorCode=false \
-          /d:sonar.cs.analyzeGeneratedCode=false \
-          /d:sonar.cs.file.suffixes=.cs \
-          /d:sonar.githubactions.activate=true \
           /s:"$(pwd)/SonarQube.Analysis.xml" \
           /d:sonar.externalIssuesReportPaths="${{ github.workspace }}/mutations/reports/mutation-sonar.json"
         dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
