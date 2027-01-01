@@ -13,5 +13,6 @@ public static class Setup
                    .AddTransient<GetProductUseCase>()
                    .AddTransient<GetLowStockProductsUseCase>()
                    .AddTransient<RestockProductUseCase>()
+                   .AddTransient<ConsumeProductUseCase>()
                    .AddTransient<UpdateProductUseCase>();
 }

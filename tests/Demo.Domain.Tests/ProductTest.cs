@@ -135,4 +135,58 @@ public sealed class ProductTest
         // Assert
         act.Should().Throw<InvalidException>();
     }
+
+    [Fact]
+    public void When_Consume_Is_Called_Then_It_Should_Decrease_The_Quantity()
+    {
+        // Arrange
+        var product = Product.Create("Product Name", 10);
+
+        // Act
+        product.Consume(4);
+
+        // Assert
+        product.Quantity.Should().Be(6u);
+    }
+
+    [Fact]
+    public void When_Consume_Is_Called_With_The_Whole_Quantity_Then_Quantity_Should_Be_Zero()
+    {
+        // Arrange
+        var product = Product.Create("Product Name", 10);
+
+        // Act
+        product.Consume(10);
+
+        // Assert
+        product.Quantity.Should().Be(0u);
+    }
+
+    [Fact]
+    public void When_Consume_Is_Called_With_Zero_Amount_Then_It_Should_Throw_InvalidException()
+    {
+        // Arrange
+        var product = Product.Create("Product Name", 10);
+
+        // Act
+        var act = () => product.Consume(0);
+
+        // Assert
+        act.Should().Throw<InvalidException>().WithMessage("Amount must be greater than zero");
+        product.Quantity.Should().Be(10u);
+    }
+
+    [Fact]
+    public void When_Consume_Is_Called_With_More_Than_Available_Then_It_Should_Throw_InvalidException()
+    {
+        // Arrange
+        var product = Product.Create("Product Name", 10);
+
+        // Act
+        var act = () => product.Consume(11);
+
+        // Assert
+        act.Should().Throw<InvalidException>().WithMessage("Amount exceeds the available quantity");
+        product.Quantity.Should().Be(10u);
+    }
 }

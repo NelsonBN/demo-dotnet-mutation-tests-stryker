@@ -35,6 +35,21 @@ public sealed class Product
         Quantity += amount;
     }
 
+    public void Consume(uint amount)
+    {
+        if(amount == 0)
+        {
+            throw new InvalidException("Amount must be greater than zero");
+        }
+
+        if(amount > Quantity)
+        {
+            throw new InvalidException("Amount exceeds the available quantity");
+        }
+
+        Quantity -= amount;
+    }
+
     public static Product Create(string? name, uint quantity)
     {
         if(string.IsNullOrWhiteSpace(name))

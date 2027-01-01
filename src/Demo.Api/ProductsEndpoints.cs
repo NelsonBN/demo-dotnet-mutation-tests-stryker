@@ -116,5 +116,23 @@ public static class ProductsEndpoints
                 return Results.BadRequest();
             }
         });
+
+
+        endpoints.MapPost("/products/{id:guid}/consume", async (ConsumeProductUseCase userCase, Guid id, uint amount, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                var product = await userCase.ExecuteAsync(id, amount, cancellationToken);
+                return Results.Ok(product);
+            }
+            catch (NotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidException)
+            {
+                return Results.BadRequest();
+            }
+        });
     }
 }
