@@ -71,13 +71,11 @@ fi
 
 | | PR workflow | Main workflow |
 |---|---|---|
-| File | [sonarcloud-and-mutations-pr.yml](.github/workflows/sonarcloud-and-mutations-pr.yml) | [sonarcloud-and-mutations-weekly.yml](.github/workflows/sonarcloud-and-mutations-weekly.yml) |
+| File | [sonarcloud-and-mutations-pr.yml](.github/workflows/sonarcloud-and-mutations-pr.yml) | [sonarcloud-and-mutations.yml](.github/workflows/sonarcloud-and-mutations.yml) |
 | Trigger | `pull_request` to `main` (opened, reopened, edited, synchronize) | `push` to `main` (changes in `src/` or `tests/`), `schedule: '0 20 * * 0'` (Sunday 20:00 **UTC**) and `workflow_dispatch` |
 | Mutated code | files changed in the PR + files under test by changed tests | the whole solution |
 | Stryker command | `dotnet stryker --solution <slnx> --mutate <glob> ...` | `dotnet stryker --solution <slnx>` |
 | Concurrency | one run per PR, older runs are cancelled | one run per branch, older runs are cancelled |
-
-The main workflow keeps the file name `sonarcloud-and-mutations-weekly.yml`.
 
 ### Why the PR workflow only runs on pull_request
 
