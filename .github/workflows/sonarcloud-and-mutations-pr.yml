@@ -77,7 +77,7 @@ jobs:
         global-json-file: 'global.json'
 
     - name: "Set up JDK"
-      uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
       with:
         distribution: 'temurin'
         java-version: '17'
@@ -150,7 +150,7 @@ jobs:
 
     - name: "Add Stryker Report in PR Comment (Report)"
       if: steps.changes.outputs.has_changes == 'true'
-      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
       with:
         header: stryker-report
         hide_and_recreate: true
@@ -159,7 +159,7 @@ jobs:
 
     - name: "Add Stryker Report in PR Comment (Skipped)"
       if: steps.changes.outputs.has_changes != 'true'
-      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
       with:
         header: stryker-report
         hide_and_recreate: true
