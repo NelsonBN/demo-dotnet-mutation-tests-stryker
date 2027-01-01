@@ -89,14 +89,15 @@ PR workflow, main steps:
 ### SonarCloud integration
 
 - Stryker's `mutation-report.json` is converted by [tests/mutation-report-to-sonar.jq](tests/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
-- Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.vstest.reportsPaths`).
+- Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
 - The PR workflow adds `sonar.pullrequest.*` for PR decoration, and only passes the mutation report when Stryker actually ran.
-- **Currently the "Build and analyze" (SonarCloud) and "Add Stryker Report in PR Comment" steps are commented out.** Uncomment them and configure the secrets below to enable them.
+- The jq filter receives `--arg repositoryRoot`, because SonarCloud silently ignores issues whose path is not relative to the repository root. A file outside that root fails the conversion.
+- `dotnet-sonarscanner` and `dotnet-coverage` are local tools in [.config/dotnet-tools.json](.config/dotnet-tools.json), restored with Stryker by `dotnet tool restore`. The scanner downloads its own Java runtime.
 
 | Secret / variable | Used for |
 |---|---|
 | `SONAR_TOKEN` (secret) | SonarCloud authentication |
-| `SONAR_PROJECT_KEY` (secret) | SonarCloud project key |
+| `SONAR_PROJECT_KEY` (workflow `env`) | SonarCloud project key |
 | `SONAR_ORGANIZATION` (workflow `env`) | SonarCloud organization |
 | `STRYKER_API_KEY` (secret) | only if the Stryker Dashboard reporter (`--reporter dashboard --dashboard-api-key`) is re-enabled for the badge in the PR comment |
 
@@ -167,7 +168,7 @@ Changed test file /home/runner/work/demo-dotnet-mutation-tests-stryker/demo-dotn
 
 ### Problem 2: the diff includes untracked files in the workspace
 
-Because the diff is against the working directory, untracked (and not git-ignored) files are changes too. The workflow installs `dotnet-sonarscanner` and `dotnet-coverage` into `./.sonar/scanner` **before** running Stryker (see [Tool install/restore problem](#tool-installrestore-problem)). That added 125 "changed" files, most of them not `.cs`, which combined with Problem 1 triggered the "non-C# test file changed, test everything" rule:
+Because the diff is against the working directory, untracked (and not git-ignored) files are changes too. At the time, the workflow installed `dotnet-sonarscanner` and `dotnet-coverage` into `./.sonar/scanner` **before** running Stryker (see [Tool install/restore problem](#tool-installrestore-problem)). That added 125 "changed" files, most of them not `.cs`, which combined with Problem 1 triggered the "non-C# test file changed, test everything" rule:
 
 ```text
 132 files changed
@@ -287,7 +288,7 @@ Limitations:
 
 ## Tool install/restore problem
 
-What both workflows do:
+What both workflows did at the time:
 
 ```yaml
 - name: "Restore .NET Tools"
@@ -316,7 +317,7 @@ The same would happen with any artifact generated inside the workspace before St
 
 ### Potential fixes
 
-Needed only if `--since` or `--with-baseline` is used again:
+The options were:
 
 1. **Local tool manifest**: add `dotnet-sonarscanner` and `dotnet-coverage` to [.config/dotnet-tools.json](.config/dotnet-tools.json) (`dotnet tool install <tool>` in the repo root, without `--global`) and run them with `dotnet tool run <command>`. One `dotnet tool restore` for all tools, pinned versions that Dependabot can update, no extra cache/install steps and nothing written into the workspace.
 2. **Install outside the workspace**: `--tool-path "${{ runner.temp }}/sonar-scanner"`, and cache that path instead.
@@ -325,19 +326,18 @@ Needed only if `--since` or `--with-baseline` is used again:
 
 General rule: keep everything CI generates outside the checkout or git-ignored.
 
-### Why it is not a problem with the current approach
+### What the workflows do now
 
-- [detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh) uses `git diff origin/<base>...HEAD`, which compares two commits and never looks at the working tree.
-- Stryker without `--since` or `--with-baseline` doesn't read git at all.
+Option 1: both scanners are in the local tool manifest, so nothing is installed inside the checkout.
 
-So the scanner in `./.sonar/scanner` is harmless and the workflows were left as they are. **If `--since` or `--with-baseline` is reintroduced, apply one of the fixes above first.**
+The current approach would not be affected either way: [detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh) compares two commits with `git diff origin/<base>...HEAD`, and Stryker without `--since` or `--with-baseline` doesn't read git at all. **If one of those options is reintroduced, keep everything else CI generates (reports, coverage files, `.trx`) out of the checkout or git-ignored.**
 
 
 ## Other Stryker.NET gotchas
 
-Found while setting up this repository with Stryker.NET 5.0.0.
+Found while setting up this repository with Stryker.NET 5.0.0. The repository now uses 5.2.0, with the same VSTest and `--solution` setup.
 
-1. **Test runner and xUnit version.** The working setup here is xUnit v2 (`xunit` 2.9.3, `xunit.runner.visualstudio` 2.8.2, `Microsoft.NET.Test.Sdk`) with Stryker's default VSTest runner and `--solution`.
+1. **Test runner and xUnit version.** The working setup here is xUnit v2 (`xunit` 2.9.3, `xunit.runner.visualstudio` 4.0.2, `Microsoft.NET.Test.Sdk`) with Stryker's default VSTest runner and `--solution`.
    - **xUnit v3** (`xunit.v3`) runs on Microsoft Testing Platform (MTP). With the default VSTest runner Stryker reports "is using Microsoft.Testing.Platform which is not yet supported" and finds 0 tests. It needs [`--test-runner mtp`](https://stryker-mutator.io/docs/stryker-net/configuration/#test-runner-string), which is still in preview.
    - MTP combined with `--solution` **hung indefinitely** during the per-test coverage capture. Per-project runs (`-tp <Tests.csproj> -p <Project.csproj> --test-runner mtp`) worked.
    - MTP per-test coverage was **flaky** ("Test run timed out while capturing per-test coverage", "Timed out waiting for coverage relay ack"). The fix was `"coverage-analysis": "all"` in `stryker-config.json`. [`coverage-analysis`](https://stryker-mutator.io/docs/stryker-net/configuration/#coverage-analysis-string) has **no CLI flag**, only the config file.
