@@ -6,6 +6,14 @@ on:
   schedule:
     - cron: '0 20 * * 0' # Every Sunday at 20:00 UTC
 
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
 env:
   SOLUTION_FILE: 'demo-dotnet-mutation-tests-stryker.slnx'
 
@@ -20,12 +28,11 @@ env:
   SONAR_PROJECT_KEY: 'NelsonBN_demo-dotnet-mutation-tests-stryker'
   STRYKER_BRANCH: 'main'
 
-permissions: {}
-
 jobs:
   sonar-scanner:
     name: "Sonar Scanner and Mutation Tests"
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: read
@@ -41,22 +48,19 @@ jobs:
       with:
         global-json-file: 'global.json'
 
-    - name: "Set up JDK"
-      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-
     - name: "Restore .NET Tools"
       run: dotnet tool restore
 
+    - name: "Restore dependencies"
+      run: dotnet restore
+
     - name: "Create cache directory"
-      run: mkdir -p ~/sonar/cache
+      run: mkdir -p ~/.sonar/cache
 
     - name: "Cache SonarCloud packages"
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        path: ~/sonar/cache
+        path: ~/.sonar/cache
         key: ${{ runner.os }}-sonar-${{ hashFiles('**/*.csproj') }}
         restore-keys: |
           ${{ runner.os }}-sonar-
@@ -89,13 +93,13 @@ jobs:
           -O ${{ github.workspace }}/mutations
 
     - name: "Convert report to Sonar"
-      run: jq -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot '${{ github.workspace }}' -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
     - name: "Publish report"
       run: cat $(find ${{ github.workspace }}/mutations/reports/* -name "*.md") > $GITHUB_STEP_SUMMARY
 
     - name: "Upload Html report as artifact"
-      uses: actions/upload-artifact@v7.0.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         retention-days: 7
         name: mutation-tests-report
@@ -113,13 +117,14 @@ jobs:
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
           /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
-          /d:sonar.vstest.reportsPaths="**/*.trx" \
+          /d:sonar.cs.vstest.reportsPaths="**/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
           /d:sonar.scanner.scanAll=false \
           /d:sonar.cs.analyzeRazorCode=false \
           /d:sonar.cs.analyzeGeneratedCode=false \
           /d:sonar.cs.file.suffixes=.cs \
           /d:sonar.githubactions.activate=true \
+          /s:"$(pwd)/SonarQube.Analysis.xml"
           /d:sonar.externalIssuesReportPaths="${{ github.workspace }}/mutations/reports/mutation-sonar.json"
         dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
         ./.sonar/scanner/dotnet-coverage collect "dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --logger trx" -f xml -o "coverage.xml"

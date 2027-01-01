@@ -1,10 +1,27 @@
 name: 'SonarCloud and Mutation Tests (PR - changed code only)'
 
 on:
+  workflow_dispatch:
+
+  push: # First pipeline to run when deploy a new version
+    branches:
+      - main
+    paths:
+      - "src/**" # Only run when exists changes in source code
+      - "tests/**" # Only run when exists changes in tests code
+
   pull_request:
     types: [opened, reopened, edited, synchronize]
     branches:
       - main
+
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 
 env:
   SOLUTION_FILE: 'demo-dotnet-mutation-tests-stryker.slnx'
@@ -19,17 +36,12 @@ env:
   SONAR_ORGANIZATION: 'nelsonbn'
   SONAR_PROJECT_KEY: 'NelsonBN_demo-dotnet-mutation-tests-stryker'
 
-permissions: {}
-
-concurrency:
-  group: pr-mutations-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   sonar-scanner:
     name: "Sonar Scanner and Mutation Tests"
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write # To can create a comment with the results
@@ -61,12 +73,17 @@ jobs:
 
     - name: "Define branch name for Stryker"
       env:
+        GH_REF: ${{ github.ref }}
         GH_HEAD_REF: ${{ github.head_ref }}
         GH_RUN_NUMBER: ${{ github.run_number }}
       run: |
         # Sanitize branch name
         SAFE_HEAD_REF="$(printf '%s' "$GH_HEAD_REF" | tr -c 'A-Za-z0-9._-' '-')"
-        printf 'STRYKER_BRANCH=%s-%s\n' "$SAFE_HEAD_REF" "$GH_RUN_NUMBER" >> "$GITHUB_ENV"
+        if [[ "$GH_REF" == "refs/heads/main" ]]; then
+          echo "STRYKER_BRANCH=main" >> $GITHUB_ENV
+        else
+          printf 'STRYKER_BRANCH=%s-%s\n' "$SAFE_HEAD_REF" "$GH_RUN_NUMBER" >> "$GITHUB_ENV"
+        fi
 
     - name: "Display branch name for Stryker"
       run: echo "Stryker branch is '${{ env.STRYKER_BRANCH }}'"
@@ -76,22 +93,19 @@ jobs:
       with:
         global-json-file: 'global.json'
 
-    - name: "Set up JDK"
-      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-
     - name: "Restore .NET Tools"
       run: dotnet tool restore
 
+    - name: "Restore dependencies"
+      run: dotnet restore
+
     - name: "Create cache directory"
-      run: mkdir -p ~/sonar/cache
+      run: mkdir -p ~/.sonar/cache
 
     - name: "Cache SonarCloud packages"
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        path: ~/sonar/cache
+        path: ~/.sonar/cache
         key: ${{ runner.os }}-sonar-${{ hashFiles('**/*.csproj') }}
         restore-keys: |
           ${{ runner.os }}-sonar-
@@ -136,7 +150,7 @@ jobs:
 
     - name: "Convert report to Sonar"
       if: steps.changes.outputs.has_changes == 'true'
-      run: jq -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot '${{ github.workspace }}' -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
     - name: "Locate mutation report"
       if: steps.changes.outputs.has_changes == 'true'
@@ -150,7 +164,7 @@ jobs:
 
     - name: "Add Stryker Report in PR Comment (Report)"
       if: steps.changes.outputs.has_changes == 'true'
-      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
+      uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c
       with:
         header: stryker-report
         hide_and_recreate: true
@@ -169,7 +183,7 @@ jobs:
 
     - name: "Upload Html report as artifact"
       if: steps.changes.outputs.has_changes == 'true'
-      uses: actions/upload-artifact@v7.0.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         retention-days: 7
         name: mutation-tests-report
@@ -197,7 +211,7 @@ jobs:
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
           /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
-          /d:sonar.vstest.reportsPaths="**/*.trx" \
+          /d:sonar.cs.vstest.reportsPaths="**/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
           /d:sonar.scanner.scanAll=false \
           /d:sonar.cs.analyzeRazorCode=false \
@@ -205,6 +219,7 @@ jobs:
           /d:sonar.cs.file.suffixes=.cs \
           /d:sonar.githubactions.activate=true \
           "${sonar_args[@]}" \
+          /s:"$(pwd)/SonarQube.Analysis.xml"
           /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
           /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
           /d:sonar.pullrequest.base="${{ github.event.pull_request.base.ref }}"
