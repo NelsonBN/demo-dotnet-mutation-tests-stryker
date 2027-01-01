@@ -1,7 +1,15 @@
-name: 'SonarCloud and Mutation Tests (Weekly - full solution)'
+name: 'SonarCloud and Mutation Tests (Main - full solution)'
 
 on:
   workflow_dispatch:
+
+  # Always the full solution, so there is no delta base to compute
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**" # Only run when exists changes in source code
+      - "tests/**" # Only run when exists changes in tests code
 
   schedule:
     - cron: '0 20 * * 0' # Every Sunday at 20:00 UTC

@@ -1,15 +1,8 @@
 name: 'SonarCloud and Mutation Tests (PR - changed code only)'
 
 on:
-  workflow_dispatch:
-
-  push: # First pipeline to run when deploy a new version
-    branches:
-      - main
-    paths:
-      - "src/**" # Only run when exists changes in source code
-      - "tests/**" # Only run when exists changes in tests code
-
+  # Only pull requests: the changed code is computed against the PR base branch, which other events don't have.
+  # Pushes to main and manual runs are handled by the full solution workflow.
   pull_request:
     types: [opened, reopened, edited, synchronize]
     branches:
@@ -73,17 +66,12 @@ jobs:
 
     - name: "Define branch name for Stryker"
       env:
-        GH_REF: ${{ github.ref }}
         GH_HEAD_REF: ${{ github.head_ref }}
         GH_RUN_NUMBER: ${{ github.run_number }}
       run: |
         # Sanitize branch name
         SAFE_HEAD_REF="$(printf '%s' "$GH_HEAD_REF" | tr -c 'A-Za-z0-9._-' '-')"
-        if [[ "$GH_REF" == "refs/heads/main" ]]; then
-          echo "STRYKER_BRANCH=main" >> $GITHUB_ENV
-        else
-          printf 'STRYKER_BRANCH=%s-%s\n' "$SAFE_HEAD_REF" "$GH_RUN_NUMBER" >> "$GITHUB_ENV"
-        fi
+        printf 'STRYKER_BRANCH=%s-%s\n' "$SAFE_HEAD_REF" "$GH_RUN_NUMBER" >> "$GITHUB_ENV"
 
     - name: "Display branch name for Stryker"
       run: echo "Stryker branch is '${{ env.STRYKER_BRANCH }}'"
