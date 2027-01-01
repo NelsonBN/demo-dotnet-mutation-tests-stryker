@@ -96,6 +96,11 @@ jobs:
       if: steps.changes.outputs.has_changes == 'true'
       run: jq --arg repositoryRoot "$GITHUB_WORKSPACE" -f .github/scripts/mutation-report-to-sonar.jq "$GITHUB_WORKSPACE/mutations/reports/mutation-report.json" > "$GITHUB_WORKSPACE/mutations/reports/mutation-sonar.json"
 
+    # Drop the files with an N/A score (no tested mutants) from the summary and the PR comment. Stryker writes it as N\/A
+    - name: "Keep only tested files in the report"
+      if: steps.changes.outputs.has_changes == 'true'
+      run: sed -i -E '/^\|[^|]*\| *N\\\/A *\|/d' "$GITHUB_WORKSPACE/mutations/reports/mutation-report.md"
+
     - name: "Publish report"
       if: steps.changes.outputs.has_changes == 'true'
       run: cat "$GITHUB_WORKSPACE/mutations/reports/mutation-report.md" >> "$GITHUB_STEP_SUMMARY"
