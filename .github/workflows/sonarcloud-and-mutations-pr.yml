@@ -84,21 +84,21 @@ jobs:
         done < "$MUTATE_FILE"
 
         dotnet stryker \
-          --solution ${{ env.SOLUTION_FILE }} \
+          --solution "$SOLUTION_FILE" \
           "${mutate_args[@]}" \
           --reporter json \
           --reporter cleartext \
           --reporter markdown \
           --reporter html \
-          -O ${{ github.workspace }}/mutations
+          -O "$GITHUB_WORKSPACE/mutations"
 
     - name: "Convert report to Sonar"
       if: steps.changes.outputs.has_changes == 'true'
-      run: jq --arg repositoryRoot '${{ github.workspace }}' -f .github/scripts/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot "$GITHUB_WORKSPACE" -f .github/scripts/mutation-report-to-sonar.jq "$GITHUB_WORKSPACE/mutations/reports/mutation-report.json" > "$GITHUB_WORKSPACE/mutations/reports/mutation-sonar.json"
 
     - name: "Publish report"
       if: steps.changes.outputs.has_changes == 'true'
-      run: cat "${{ github.workspace }}/mutations/reports/mutation-report.md" >> $GITHUB_STEP_SUMMARY
+      run: cat "$GITHUB_WORKSPACE/mutations/reports/mutation-report.md" >> "$GITHUB_STEP_SUMMARY"
 
     - name: "Add Stryker Report in PR Comment (Report)"
       if: steps.changes.outputs.has_changes == 'true'
@@ -129,7 +129,7 @@ jobs:
 
     - name: "Skip mutation tests"
       if: steps.changes.outputs.has_changes != 'true'
-      run: echo "Mutation tests skipped - no changed source or test code." >> $GITHUB_STEP_SUMMARY
+      run: echo "Mutation tests skipped - no changed source or test code." >> "$GITHUB_STEP_SUMMARY"
 
     - name: "Run Sonar Scanner"
       env:
@@ -137,6 +137,8 @@ jobs:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         MUTATION_SONAR_REPORT: ${{ github.workspace }}/mutations/reports/mutation-sonar.json
         PR_HEAD_REF: ${{ github.head_ref }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
       run: |
         sonar_args=()
         # Check the file itself, not just has_changes: earlier steps may have failed/skipped despite it being 'true'
@@ -144,8 +146,8 @@ jobs:
           sonar_args+=(/d:sonar.externalIssuesReportPaths="$MUTATION_SONAR_REPORT")
         fi
         dotnet tool run dotnet-sonarscanner begin \
-          /k:"${{ env.SONAR_PROJECT_KEY }}" \
-          /o:"${{ env.SONAR_ORGANIZATION }}" \
+          /k:"$SONAR_PROJECT_KEY" \
+          /o:"$SONAR_ORGANIZATION" \
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
           /d:sonar.cs.opencover.reportsPaths="coverage-results/*/coverage.opencover.xml" \
@@ -153,9 +155,9 @@ jobs:
           /d:sonar.projectBaseDir="$(pwd)" \
           "${sonar_args[@]}" \
           /s:"$(pwd)/SonarQube.Analysis.xml" \
-          /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
+          /d:sonar.pullrequest.key="$PR_NUMBER" \
           /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
-          /d:sonar.pullrequest.base="${{ github.event.pull_request.base.ref }}"
-        dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
-        dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --results-directory coverage-results --collect "XPlat Code Coverage;Format=opencover"
+          /d:sonar.pullrequest.base="$BASE_REF"
+        dotnet build "$SOLUTION_FILE" -c Release --no-incremental
+        dotnet test "$SOLUTION_FILE" -c Release --no-restore --no-build --results-directory coverage-results --collect "XPlat Code Coverage;Format=opencover"
         dotnet tool run dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"

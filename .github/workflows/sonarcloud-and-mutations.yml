@@ -64,18 +64,18 @@ jobs:
     - name: "Run Stryker (full solution)"
       run: |
         dotnet stryker \
-          --solution ${{ env.SOLUTION_FILE }} \
+          --solution "$SOLUTION_FILE" \
           --reporter json \
           --reporter cleartext \
           --reporter markdown \
           --reporter html \
-          -O ${{ github.workspace }}/mutations
+          -O "$GITHUB_WORKSPACE/mutations"
 
     - name: "Convert report to Sonar"
-      run: jq --arg repositoryRoot '${{ github.workspace }}' -f .github/scripts/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot "$GITHUB_WORKSPACE" -f .github/scripts/mutation-report-to-sonar.jq "$GITHUB_WORKSPACE/mutations/reports/mutation-report.json" > "$GITHUB_WORKSPACE/mutations/reports/mutation-sonar.json"
 
     - name: "Publish report"
-      run: cat "${{ github.workspace }}/mutations/reports/mutation-report.md" >> $GITHUB_STEP_SUMMARY
+      run: cat "$GITHUB_WORKSPACE/mutations/reports/mutation-report.md" >> "$GITHUB_STEP_SUMMARY"
 
     - name: "Upload Html report as artifact"
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -90,15 +90,15 @@ jobs:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       run: |
         dotnet tool run dotnet-sonarscanner begin \
-          /k:"${{ env.SONAR_PROJECT_KEY }}" \
-          /o:"${{ env.SONAR_ORGANIZATION }}" \
+          /k:"$SONAR_PROJECT_KEY" \
+          /o:"$SONAR_ORGANIZATION" \
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
-          /d:sonar.cs.opencover.reportsPaths="${{ github.workspace }}/coverage-results/*/coverage.opencover.xml" \
-          /d:sonar.cs.vstest.reportsPaths="${{ github.workspace }}/coverage-results/*.trx" \
+          /d:sonar.cs.opencover.reportsPaths="$GITHUB_WORKSPACE/coverage-results/*/coverage.opencover.xml" \
+          /d:sonar.cs.vstest.reportsPaths="$GITHUB_WORKSPACE/coverage-results/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
           /s:"$(pwd)/SonarQube.Analysis.xml" \
-          /d:sonar.externalIssuesReportPaths="${{ github.workspace }}/mutations/reports/mutation-sonar.json"
-        dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
-        dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --results-directory coverage-results --collect "XPlat Code Coverage;Format=opencover"
+          /d:sonar.externalIssuesReportPaths="$GITHUB_WORKSPACE/mutations/reports/mutation-sonar.json"
+        dotnet build "$SOLUTION_FILE" -c Release --no-incremental
+        dotnet test "$SOLUTION_FILE" -c Release --no-restore --no-build --results-directory coverage-results --collect "XPlat Code Coverage;Format=opencover"
         dotnet tool run dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
