@@ -170,11 +170,6 @@ jobs:
           /d:sonar.cs.opencover.reportsPaths="coverage-results/*/coverage.opencover.xml" \
           /d:sonar.cs.vstest.reportsPaths="coverage-results/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
-          /d:sonar.scanner.scanAll=false \
-          /d:sonar.cs.analyzeRazorCode=false \
-          /d:sonar.cs.analyzeGeneratedCode=false \
-          /d:sonar.cs.file.suffixes=.cs \
-          /d:sonar.githubactions.activate=true \
           "${sonar_args[@]}" \
           /s:"$(pwd)/SonarQube.Analysis.xml" \
           /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
