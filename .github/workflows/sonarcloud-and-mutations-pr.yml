@@ -60,18 +60,6 @@ jobs:
           echo "has_changes=false" >> "$GITHUB_OUTPUT"
         fi
 
-    - name: "Define branch name for Stryker"
-      env:
-        GH_HEAD_REF: ${{ github.head_ref }}
-        GH_RUN_NUMBER: ${{ github.run_number }}
-      run: |
-        # Sanitize branch name
-        SAFE_HEAD_REF="$(printf '%s' "$GH_HEAD_REF" | tr -c 'A-Za-z0-9._-' '-')"
-        printf 'STRYKER_BRANCH=%s-%s\n' "$SAFE_HEAD_REF" "$GH_RUN_NUMBER" >> "$GITHUB_ENV"
-
-    - name: "Display branch name for Stryker"
-      run: echo "Stryker branch is '${{ env.STRYKER_BRANCH }}'"
-
     - name: "Setup .NET"
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
       with:
@@ -102,22 +90,15 @@ jobs:
           --reporter cleartext \
           --reporter markdown \
           --reporter html \
-          --version ${{ env.STRYKER_BRANCH }} \
           -O ${{ github.workspace }}/mutations
 
     - name: "Convert report to Sonar"
       if: steps.changes.outputs.has_changes == 'true'
       run: jq --arg repositoryRoot '${{ github.workspace }}' -f .github/scripts/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
-    - name: "Locate mutation report"
-      if: steps.changes.outputs.has_changes == 'true'
-      id: locate-report
-      shell: bash
-      run: echo "path=$(find ${{ github.workspace }}/mutations/reports/* -name "*.md")" >> "$GITHUB_OUTPUT"
-
     - name: "Publish report"
       if: steps.changes.outputs.has_changes == 'true'
-      run: cat "${{ steps.locate-report.outputs.path }}" >> $GITHUB_STEP_SUMMARY
+      run: cat "${{ github.workspace }}/mutations/reports/mutation-report.md" >> $GITHUB_STEP_SUMMARY
 
     - name: "Add Stryker Report in PR Comment (Report)"
       if: steps.changes.outputs.has_changes == 'true'
@@ -126,7 +107,7 @@ jobs:
         header: stryker-report
         hide_and_recreate: true
         hide_classify: "OUTDATED"
-        path: ${{ steps.locate-report.outputs.path }}
+        path: ${{ github.workspace }}/mutations/reports/mutation-report.md
 
     - name: "Add Stryker Report in PR Comment (Skipped)"
       if: steps.changes.outputs.has_changes != 'true'
