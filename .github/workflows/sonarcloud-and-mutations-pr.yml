@@ -111,7 +111,7 @@ jobs:
 
     - name: "Convert report to Sonar"
       if: steps.changes.outputs.has_changes == 'true'
-      run: jq --arg repositoryRoot '${{ github.workspace }}' -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot '${{ github.workspace }}' -f .github/scripts/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
     - name: "Locate mutation report"
       if: steps.changes.outputs.has_changes == 'true'

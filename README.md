@@ -102,7 +102,7 @@ PR workflow, main steps:
 
 ### SonarCloud integration
 
-- Stryker's `mutation-report.json` is converted by [tests/mutation-report-to-sonar.jq](tests/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
+- Stryker's `mutation-report.json` is converted by [.github/scripts/mutation-report-to-sonar.jq](.github/scripts/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
 - Code coverage comes from Coverlet, with `dotnet test --collect "XPlat Code Coverage;Format=opencover"` (`sonar.cs.opencover.reportsPaths`), and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
 - The PR workflow adds `sonar.pullrequest.*` for PR decoration, and only passes the mutation report when Stryker actually ran.
 - The SonarCloud analysis needs the secret and variables below.
