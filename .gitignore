@@ -487,3 +487,6 @@ $RECYCLE.BIN/
 *.swp
 
 .logs
+
+# Claude Code local worktrees
+.claude/worktrees/
