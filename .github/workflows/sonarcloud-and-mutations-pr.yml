@@ -219,7 +219,7 @@ jobs:
           /d:sonar.cs.file.suffixes=.cs \
           /d:sonar.githubactions.activate=true \
           "${sonar_args[@]}" \
-          /s:"$(pwd)/SonarQube.Analysis.xml"
+          /s:"$(pwd)/SonarQube.Analysis.xml" \
           /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
           /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
           /d:sonar.pullrequest.base="${{ github.event.pull_request.base.ref }}"
