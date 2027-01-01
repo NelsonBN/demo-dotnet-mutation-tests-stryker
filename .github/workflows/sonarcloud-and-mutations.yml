@@ -62,33 +62,6 @@ jobs:
     - name: "Restore dependencies"
       run: dotnet restore
 
-    - name: "Create cache directory"
-      run: mkdir -p ~/.sonar/cache
-
-    - name: "Cache SonarCloud packages"
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      with:
-        path: ~/.sonar/cache
-        key: ${{ runner.os }}-sonar-${{ hashFiles('**/*.csproj') }}
-        restore-keys: |
-          ${{ runner.os }}-sonar-
-          ${{ runner.os }}-
-
-    - name: "Cache SonarCloud scanner"
-      id: cache-sonar-scanner
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      with:
-        path: ./.sonar/scanner
-        key: ${{ runner.os }}-sonar-scanner
-        restore-keys: ${{ runner.os }}-sonar-scanner
-
-    - name: "Install SonarCloud scanner"
-      if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
-      run: |
-        mkdir -p ./.sonar/scanner
-        dotnet tool update dotnet-sonarscanner --tool-path ./.sonar/scanner
-        dotnet tool update dotnet-coverage --tool-path ./.sonar/scanner
-
     - name: "Run Stryker (full solution)"
       run: |
         dotnet stryker \
@@ -119,13 +92,13 @@ jobs:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         SONAR_PROJECT_KEY: ${{ env.SONAR_PROJECT_KEY }}
       run: |
-        ./.sonar/scanner/dotnet-sonarscanner begin \
+        dotnet tool run dotnet-sonarscanner begin \
           /k:"${{ env.SONAR_PROJECT_KEY }}" \
           /o:"${{ env.SONAR_ORGANIZATION }}" \
           /d:sonar.token="$SONAR_TOKEN" \
           /d:sonar.host.url="https://sonarcloud.io" \
-          /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
-          /d:sonar.cs.vstest.reportsPaths="**/*.trx" \
+          /d:sonar.cs.opencover.reportsPaths="${{ github.workspace }}/coverage-results/*/coverage.opencover.xml" \
+          /d:sonar.cs.vstest.reportsPaths="${{ github.workspace }}/coverage-results/*.trx" \
           /d:sonar.projectBaseDir="$(pwd)" \
           /d:sonar.scanner.scanAll=false \
           /d:sonar.cs.analyzeRazorCode=false \
@@ -135,5 +108,5 @@ jobs:
           /s:"$(pwd)/SonarQube.Analysis.xml" \
           /d:sonar.externalIssuesReportPaths="${{ github.workspace }}/mutations/reports/mutation-sonar.json"
         dotnet build ${{ env.SOLUTION_FILE }} -c Release --no-incremental
-        ./.sonar/scanner/dotnet-coverage collect "dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --logger trx" -f xml -o "coverage.xml"
-        ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+        dotnet test ${{ env.SOLUTION_FILE }} -c Release --no-restore --no-build --results-directory coverage-results --collect "XPlat Code Coverage;Format=opencover"
+        dotnet tool run dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
