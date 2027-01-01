@@ -86,11 +86,10 @@ jobs:
         name: mutation-tests-report
         path: ${{ github.workspace }}/mutations/reports/mutation-report.html
 
-    - name: "Build and analyze"
+    - name: "Run Sonar Scanner"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        SONAR_PROJECT_KEY: ${{ env.SONAR_PROJECT_KEY }}
       run: |
         dotnet tool run dotnet-sonarscanner begin \
           /k:"${{ env.SONAR_PROJECT_KEY }}" \
