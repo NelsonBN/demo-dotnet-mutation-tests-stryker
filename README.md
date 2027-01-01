@@ -2,12 +2,12 @@
 
 ## Goal and requirements
 
-**Goal:** show how to run [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) mutation tests in CI/CD: only the differences on each PR (fast), the full solution every week (complete).
+**Goal:** show how to run [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) mutation tests in CI/CD: only the differences on each PR (fast), the full solution on `main` (complete).
 
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Per PR: mutate only the changed code | ✅ PR workflow |
-| 2 | Weekly: full mutation run | ✅ Weekly workflow |
+| 2 | Full mutation run on `main`, on each code push and weekly | ✅ Main workflow |
 | 3 | Support solutions with multiple projects | ✅ `.slnx` with 4 source + 3 test projects |
 | 4 | Mutation report with the results | ✅ HTML/JSON reports + SonarCloud |
 | 5 | Document the changes made: all variations tried and the pitfalls found | ✅ see [Decision](#decision-mutate-instead-of-since), [Why --since did not work](#why---since-did-not-work) and [Other Stryker.NET gotchas](#other-strykernet-gotchas) |
@@ -15,7 +15,7 @@
 Demo of mutation testing with [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) on a multi-project .NET 10 solution, with two GitHub Actions workflows:
 
 - **Pull requests**: mutation tests only for the code changed in the PR (fast feedback).
-- **Weekly**: mutation tests for the whole solution (complete picture).
+- **Main**: mutation tests for the whole solution (complete picture), on code pushes to `main`, every week and on demand.
 
 Both workflows are prepared to publish the results to SonarCloud.
 
@@ -41,7 +41,7 @@ This README also documents **why the PR workflow does not use Stryker's built-in
 
 Prerequisites: the .NET SDK from [global.json](global.json) and Docker.
 
-Full solution, same as the weekly workflow, with [mutation-tests.bat](mutation-tests.bat):
+Full solution, same as the main workflow, with [mutation-tests.bat](mutation-tests.bat):
 
 ```bat
 dotnet tool restore
@@ -69,13 +69,30 @@ fi
 
 ## CI workflows
 
-| | PR workflow | Weekly workflow |
+| | PR workflow | Main workflow |
 |---|---|---|
 | File | [sonarcloud-and-mutations-pr.yml](.github/workflows/sonarcloud-and-mutations-pr.yml) | [sonarcloud-and-mutations-weekly.yml](.github/workflows/sonarcloud-and-mutations-weekly.yml) |
-| Trigger | `pull_request` to `main` (opened, reopened, edited, synchronize) | `schedule: '0 20 * * 0'` (Sunday 20:00 **UTC**) and `workflow_dispatch` |
+| Trigger | `pull_request` to `main` (opened, reopened, edited, synchronize) | `push` to `main` (changes in `src/` or `tests/`), `schedule: '0 20 * * 0'` (Sunday 20:00 **UTC**) and `workflow_dispatch` |
 | Mutated code | files changed in the PR + files under test by changed tests | the whole solution |
 | Stryker command | `dotnet stryker --solution <slnx> --mutate <glob> ...` | `dotnet stryker --solution <slnx>` |
-| Concurrency | one run per PR, older runs are cancelled | n/a |
+| Concurrency | one run per PR, older runs are cancelled | one run per branch, older runs are cancelled |
+
+The main workflow keeps the file name `sonarcloud-and-mutations-weekly.yml`.
+
+### Why the PR workflow only runs on pull_request
+
+The PR workflow mutates only the delta, so it needs a base to compare with. It takes it from `github.event.pull_request.base.ref`, which exists only on pull requests:
+
+- On `push` to `main` that value is empty. A base could be taken from `github.event.before`, but the workflow would need separate logic for it.
+- On `workflow_dispatch` there is no natural base at all; it would have to be typed in by hand.
+
+With an empty base the run is expected to fail when fetching the base branch. Without that step, the detection script would read the failed `git diff` as "nothing changed" and skip the mutation tests.
+
+So `push` and `workflow_dispatch` belong to the main workflow, which always mutates the whole solution and needs no base.
+
+A partial analysis of `main` was also rejected: SonarCloud is expected to close mutation issues that are missing from the latest report, so a partial report could hide issues found by the full run (not verified).
+
+The cost is a full Stryker run on each code push to `main` (about 6 and a half minutes today). If the solution grows too much, revisit this and use `github.event.before` as the base.
 
 PR workflow, main steps:
 
@@ -88,14 +105,14 @@ PR workflow, main steps:
 ### SonarCloud integration
 
 - Stryker's `mutation-report.json` is converted by [tests/mutation-report-to-sonar.jq](tests/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
-- Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.vstest.reportsPaths`).
+- Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
 - The PR workflow adds `sonar.pullrequest.*` for PR decoration, and only passes the mutation report when Stryker actually ran.
-- **Currently the "Build and analyze" (SonarCloud) and "Add Stryker Report in PR Comment" steps are commented out.** Uncomment them and configure the secrets below to enable them.
+- The SonarCloud analysis needs the secret and variables below.
 
 | Secret / variable | Used for |
 |---|---|
 | `SONAR_TOKEN` (secret) | SonarCloud authentication |
-| `SONAR_PROJECT_KEY` (secret) | SonarCloud project key |
+| `SONAR_PROJECT_KEY` (workflow `env`) | SonarCloud project key |
 | `SONAR_ORGANIZATION` (workflow `env`) | SonarCloud organization |
 | `STRYKER_API_KEY` (secret) | only if the Stryker Dashboard reporter (`--reporter dashboard --dashboard-api-key`) is re-enabled for the badge in the PR comment |
 
@@ -137,7 +154,7 @@ in [.github/scripts/detect-mutation-targets.sh](.github/scripts/detect-mutation-
 - (-) The granularity is per file: adding 7 lines to `ProductsEndpoints.cs` mutates the whole file. Stryker supports spans (`File.cs{10..100}`), so line-level targeting is a possible future improvement.
 - (-) Stryker still builds the solution and runs the initial test run of every test project (including Testcontainers), a fixed overhead of about 3.5 minutes in CI.
 - (-) An empty target list must never reach Stryker, because no `--mutate` means "mutate everything". The workflow skips Stryker in that case.
-- The PR report only contains the targeted files. The full picture comes from the weekly workflow.
+- The PR report only contains the targeted files. The full picture comes from the main workflow.
 
 
 ## Why --since did not work
@@ -279,7 +296,7 @@ Output for PR #3, as shown in the job summary:
 Limitations:
 
 - Tests must follow `<Type>Tests.cs`, `<Type>Test.cs`, or live in a folder named after the type. Otherwise the fallback mutates the whole project.
-- Only source projects **directly** referenced by the test project are searched. `Demo.Api.Tests` only references `Demo.Api`, so a change in an integration test never targets Application or Infrastructure. Those are mutated when their own files change, and by the weekly workflow.
+- Only source projects **directly** referenced by the test project are searched. `Demo.Api.Tests` only references `Demo.Api`, so a change in an integration test never targets Application or Infrastructure. Those are mutated when their own files change, and by the main workflow.
 - A source project with a name segment ending in `Test`/`Tests` (e.g. an A/B testing feature called `Payments.AbTests`) would be classified as a test project. Rename it, or tweak `name_regex` in `is_test_project`.
 - A project at the repository root (`.csproj` next to `.git`) contains every folder below it, so its fallback glob is `**/*.cs`.
 
@@ -356,7 +373,7 @@ Found while setting up this repository with Stryker.NET 5.0.0.
 3. Check that test projects are recognized: a `Test`/`Tests` name segment, `<IsTestProject>true</IsTestProject>` or a `Microsoft.NET.Test.Sdk` reference. No folder layout is required.
 4. Check the test naming convention (`<Type>Tests.cs`, `<Type>Test.cs`, or a folder named after the type). Run the script on a few branches and review the reasons it prints.
 5. In the PR workflow: checkout with `fetch-depth: 0`, fetch the base branch, run the script, and guard every Stryker-related step with `steps.changes.outputs.has_changes == 'true'`.
-6. Keep a scheduled full run (weekly) for the complete report.
+6. Keep a full run on `main` (code pushes and weekly) for the complete report.
 7. Don't reintroduce `--since` without cleaning the workspace first and checking the `Changed file` / `Changed test file` lines in the Stryker log.
 
 
