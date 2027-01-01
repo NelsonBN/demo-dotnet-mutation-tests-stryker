@@ -91,6 +91,7 @@ PR workflow, main steps:
 - Stryker's `mutation-report.json` is converted by [tests/mutation-report-to-sonar.jq](tests/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
 - Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
 - The PR workflow adds `sonar.pullrequest.*` for PR decoration, and only passes the mutation report when Stryker actually ran.
+- On a PR, SonarCloud lists only the issues that are new compared with the base branch. The log can say `Imported 3 issues` while the PR shows none, because `main` already has those mutants.
 - The jq filter receives `--arg repositoryRoot`, because SonarCloud silently ignores issues whose path is not relative to the repository root. A file outside that root fails the conversion.
 - `dotnet-sonarscanner` and `dotnet-coverage` are local tools in [.config/dotnet-tools.json](.config/dotnet-tools.json), restored with Stryker by `dotnet tool restore`. The scanner downloads its own Java runtime.
 
