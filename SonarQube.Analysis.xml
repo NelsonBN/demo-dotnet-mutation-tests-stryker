@@ -6,8 +6,6 @@
     <Property Name="sonar.cs.analyzeRazorCode">false</Property>
     <Property Name="sonar.cs.analyzeGeneratedCode">false</Property>
     <Property Name="sonar.cs.file.suffixes">.cs</Property>
-    <Property Name="sonar.yaml.activate">false</Property>
-    <Property Name="sonar.json.activate">false</Property>
     <Property Name="sonar.githubactions.activate">true</Property>
   <!-- MySQL seed script for the tests: Sonar would analyse it as Oracle PL/SQL -->
   <Property Name="sonar.exclusions">**/db-init.sql</Property>
