@@ -154,7 +154,7 @@ jobs:
       if: steps.changes.outputs.has_changes != 'true'
       run: echo "Mutation tests skipped - no changed source or test code." >> $GITHUB_STEP_SUMMARY
 
-    - name: "Build and analyze"
+    - name: "Run Sonar Scanner"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Needed to get PR information, if any
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
