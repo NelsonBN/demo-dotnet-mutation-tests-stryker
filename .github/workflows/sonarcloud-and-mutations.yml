@@ -74,7 +74,7 @@ jobs:
           -O ${{ github.workspace }}/mutations
 
     - name: "Convert report to Sonar"
-      run: jq --arg repositoryRoot '${{ github.workspace }}' -f tests/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
+      run: jq --arg repositoryRoot '${{ github.workspace }}' -f .github/scripts/mutation-report-to-sonar.jq '${{ github.workspace }}/mutations/reports/mutation-report.json' > '${{ github.workspace }}/mutations/reports/mutation-sonar.json'
 
     - name: "Publish report"
       run: cat $(find ${{ github.workspace }}/mutations/reports/* -name "*.md") > $GITHUB_STEP_SUMMARY
