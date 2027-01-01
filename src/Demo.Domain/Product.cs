@@ -49,4 +49,6 @@ public sealed class Product
             Quantity = quantity
         };
     }
+
+    public string TemporaryLabel() => "temporary";
 }
