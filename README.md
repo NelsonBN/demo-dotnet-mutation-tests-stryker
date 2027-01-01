@@ -33,7 +33,7 @@ This README also documents **why the PR workflow does not use Stryker's built-in
 
 - The solution file is [demo-dotnet-mutation-tests-stryker.slnx](demo-dotnet-mutation-tests-stryker.slnx) and the SDK is pinned in [global.json](global.json).
 - The tests use **xUnit v2 + VSTest** (see [Other Stryker.NET gotchas](#other-strykernet-gotchas) for why).
-- `Demo.Api.Tests` starts a MySQL container through Testcontainers, so **Docker must be running**, locally and in CI (`ubuntu-latest` runners have Docker).
+- `Demo.Api.Tests` starts a MySQL container through Testcontainers, so **Docker must be running**, locally and in CI (the `ubuntu-latest` runners have Docker).
 - Stryker is a local .NET tool pinned in [.config/dotnet-tools.json](.config/dotnet-tools.json).
 
 
