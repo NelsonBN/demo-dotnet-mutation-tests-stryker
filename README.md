@@ -10,7 +10,7 @@
 | 2 | Weekly: full mutation run | ✅ Weekly workflow |
 | 3 | Support solutions with multiple projects | ✅ `.slnx` with 4 source + 3 test projects |
 | 4 | Mutation report with the results | ✅ HTML/JSON reports + SonarCloud |
-| 5 | Document the changes made: all variations tried and the pitfalls found | ✅ see [Decision](#decision-mutate-instead-of-since), [Why --since did not work](#why---since-did-not-work) and [Other Stryker.NET gotchas](#other-strykernet-gotchas) |
+| 5 | Document the changes made: all variations tried and the pitfalls found | ✅ see [Decision](#decision---mutate-instead-of---since), [Why --since did not work](#why---since-did-not-work) and [Other Stryker.NET gotchas](#other-strykernet-gotchas) |
 
 Demo of mutation testing with [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) on a multi-project .NET 10 solution, with two GitHub Actions workflows:
 
