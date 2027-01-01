@@ -103,7 +103,7 @@ PR workflow, main steps:
 ### SonarCloud integration
 
 - Stryker's `mutation-report.json` is converted by [tests/mutation-report-to-sonar.jq](tests/mutation-report-to-sonar.jq) into SonarQube's [generic external issues format](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/importing-external-issues/generic-issue-data/) (rules `MutantSurvived` and `MutantNoCoverage`) and passed with `sonar.externalIssuesReportPaths`.
-- Code coverage comes from `dotnet-coverage collect "dotnet test ..." -f xml` (`sonar.cs.vscoveragexml.reportsPaths`) and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
+- Code coverage comes from Coverlet, with `dotnet test --collect "XPlat Code Coverage;Format=opencover"` (`sonar.cs.opencover.reportsPaths`), and test results from `.trx` files (`sonar.cs.vstest.reportsPaths`).
 - The PR workflow adds `sonar.pullrequest.*` for PR decoration, and only passes the mutation report when Stryker actually ran.
 - The SonarCloud analysis needs the secret and variables below.
 
@@ -181,7 +181,7 @@ Changed test file /home/runner/work/demo-dotnet-mutation-tests-stryker/demo-dotn
 
 ### Problem 2: the diff includes untracked files in the workspace
 
-Because the diff is against the working directory, untracked (and not git-ignored) files are changes too. The workflow installs `dotnet-sonarscanner` and `dotnet-coverage` into `./.sonar/scanner` **before** running Stryker (see [Tool install/restore problem](#tool-installrestore-problem)). That added 125 "changed" files, most of them not `.cs`, which combined with Problem 1 triggered the "non-C# test file changed, test everything" rule:
+Because the diff is against the working directory, untracked (and not git-ignored) files are changes too. At the time, the workflow installed `dotnet-sonarscanner` and `dotnet-coverage` into `./.sonar/scanner` **before** running Stryker (see [Tool install/restore problem](#tool-installrestore-problem)). That added 125 "changed" files, most of them not `.cs`, which combined with Problem 1 triggered the "non-C# test file changed, test everything" rule:
 
 ```text
 132 files changed
@@ -301,28 +301,18 @@ Limitations:
 
 ## Tool install/restore problem
 
-What both workflows do:
+What both workflows do now:
 
 ```yaml
 - name: "Restore .NET Tools"
-  run: dotnet tool restore   # dotnet-stryker, from .config/dotnet-tools.json
-
-- name: "Cache SonarCloud scanner"
-  uses: actions/cache@...
-  with:
-    path: ./.sonar/scanner
-
-- name: "Install SonarCloud scanner"
-  if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
-  run: |
-    mkdir -p ./.sonar/scanner
-    dotnet tool update dotnet-sonarscanner --tool-path ./.sonar/scanner
-    dotnet tool update dotnet-coverage --tool-path ./.sonar/scanner
+  run: dotnet tool restore   # dotnet-stryker and dotnet-sonarscanner
 ```
+
+Both tools are pinned in [.config/dotnet-tools.json](.config/dotnet-tools.json) and run with `dotnet tool run <command>`. Code coverage needs no tool: the test projects reference `coverlet.collector`.
 
 ### The problem
 
-`--tool-path ./.sonar/scanner` installs the tools (or restores them from the cache) **inside the repository checkout**, and `.sonar/` is not in `.gitignore`. For git they are untracked files, and any tool that inspects the working tree sees them. Stryker's `--since` counted 125 of them (`.dll`, `.json`, `.nuspec`, `.png`, ...) as changes, and together with [Problem 1](#problem-1-solution-mode-classifies-every-file-as-a-test-file) they became "non-C# test files" that forced a full run.
+The workflows used to install the scanner tools with `dotnet tool update <tool> --tool-path ./.sonar/scanner`, which puts them **inside the repository checkout**, and `.sonar/` is not in `.gitignore`. For git they were untracked files, and any tool that inspects the working tree saw them. Stryker's `--since` counted 125 of them (`.dll`, `.json`, `.nuspec`, `.png`, ...) as changes, and together with [Problem 1](#problem-1-solution-mode-classifies-every-file-as-a-test-file) they became "non-C# test files" that forced a full run. The versions were not pinned either.
 
 The same would happen with any artifact generated inside the workspace before Stryker runs (reports, coverage files, `.trx`, ...).
 
@@ -330,21 +320,21 @@ The same would happen with any artifact generated inside the workspace before St
 
 ### Potential fixes
 
-Needed only if `--since` or `--with-baseline` is used again:
-
-1. **Local tool manifest**: add `dotnet-sonarscanner` and `dotnet-coverage` to [.config/dotnet-tools.json](.config/dotnet-tools.json) (`dotnet tool install <tool>` in the repo root, without `--global`) and run them with `dotnet tool run <command>`. One `dotnet tool restore` for all tools, pinned versions that Dependabot can update, no extra cache/install steps and nothing written into the workspace.
-2. **Install outside the workspace**: `--tool-path "${{ runner.temp }}/sonar-scanner"`, and cache that path instead.
+1. **Local tool manifest** (chosen): add the scanner tools to [.config/dotnet-tools.json](.config/dotnet-tools.json) (`dotnet tool install <tool>` in the repo root, without `--global`) and run them with `dotnet tool run <command>`. One `dotnet tool restore` for all tools, pinned versions that Dependabot can update, no extra install steps and nothing written into the workspace.
+2. **Install outside the workspace**: `--tool-path "${{ runner.temp }}/sonar-scanner"`.
 3. **Ignore the folder**: add `.sonar/` to `.gitignore`. LibGit2Sharp doesn't report ignored files. Cheapest fix, but every new generated folder has to be remembered.
 4. **Order the steps**: run Stryker before any step that writes into the workspace.
 
 General rule: keep everything CI generates outside the checkout or git-ignored.
 
-### Why it is not a problem with the current approach
+### Why `--since` is still not used
+
+The manifest removes the scanner files from the workspace ([Problem 2](#problem-2-the-diff-includes-untracked-files-in-the-workspace)), but not the other problems described in [Why --since did not work](#why---since-did-not-work). The current approach doesn't depend on the working tree:
 
 - [detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh) uses `git diff origin/<base>...HEAD`, which compares two commits and never looks at the working tree.
 - Stryker without `--since` or `--with-baseline` doesn't read git at all.
 
-So the scanner in `./.sonar/scanner` is harmless and the workflows were left as they are. **If `--since` or `--with-baseline` is reintroduced, apply one of the fixes above first.**
+**If `--since` or `--with-baseline` is reintroduced, check first that no CI step leaves untracked files in the workspace.**
 
 
 ## Other Stryker.NET gotchas
