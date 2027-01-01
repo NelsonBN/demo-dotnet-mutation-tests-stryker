@@ -84,7 +84,7 @@ The PR workflow mutates only the delta, so it needs a base to compare with. It t
 - On `push` to `main` that value is empty. A base could be taken from `github.event.before`, but the workflow would need separate logic for it.
 - On `workflow_dispatch` there is no natural base at all; it would have to be typed in by hand.
 
-With an empty base the run is expected to fail when fetching the base branch. Without that step, the detection script would read the failed `git diff` as "nothing changed" and skip the mutation tests.
+With an empty base the `git diff` fails, and the detection script would read that as "nothing changed" and skip the mutation tests.
 
 So `push` and `workflow_dispatch` belong to the main workflow, which always mutates the whole solution and needs no base.
 
@@ -94,7 +94,7 @@ The cost is a full Stryker run on each code push to `main` (about 6 and a half m
 
 PR workflow, main steps:
 
-1. Checkout with `fetch-depth: 0` and fetch the PR base branch (needed for `git diff`).
+1. Checkout with `fetch-depth: 0`, which brings the full history of all branches, including the PR base (needed for `git diff`).
 2. **Detect mutation targets** with [.github/scripts/detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh). The list, with the reason for each target, is written to the job summary and the step sets the output `has_changes`.
 3. **Run Stryker** with one `--mutate` per target, only when `has_changes == 'true'`.
 4. Convert the report for SonarCloud and publish the Stryker markdown report to the job summary.
@@ -360,7 +360,7 @@ Found while setting up this repository with Stryker.NET 5.0.0.
 2. Copy [.github/scripts/detect-mutation-targets.sh](.github/scripts/detect-mutation-targets.sh) and add `*.sh text eol=lf` to `.gitattributes`. Otherwise Windows checkouts with `core.autocrlf=true` get CRLF line endings and the script fails under Git Bash.
 3. Check that test projects are recognized: a `Test`/`Tests` name segment, `<IsTestProject>true</IsTestProject>` or a `Microsoft.NET.Test.Sdk` reference. No folder layout is required.
 4. Check the test naming convention (`<Type>Tests.cs`, `<Type>Test.cs`, or a folder named after the type). Run the script on a few branches and review the reasons it prints.
-5. In the PR workflow: checkout with `fetch-depth: 0`, fetch the base branch, run the script, and guard every Stryker-related step with `steps.changes.outputs.has_changes == 'true'`.
+5. In the PR workflow: checkout with `fetch-depth: 0` (it includes the base branch), run the script, and guard every Stryker-related step with `steps.changes.outputs.has_changes == 'true'`.
 6. Keep a full run on `main` (code pushes and weekly) for the complete report.
 7. Don't reintroduce `--since` without cleaning the workspace first and checking the `Changed file` / `Changed test file` lines in the Stryker log.
 

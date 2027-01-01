@@ -43,11 +43,7 @@ jobs:
     - name: "Checkout"
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
-        fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
-
-    - name: "Fetch PR base branch"
-      run: |
-        git fetch origin +${{ github.event.pull_request.base.ref }}:refs/remotes/origin/${{ github.event.pull_request.base.ref }}
+        fetch-depth: 0 # Full history of all branches: needed to diff against the PR base and for a better analysis
 
     # Stryker's --since is not used: in --solution mode it treats every changed file as a test file (see README)
     - name: "Detect mutation targets"
